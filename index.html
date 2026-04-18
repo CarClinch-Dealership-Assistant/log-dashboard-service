@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Local Dev Logs</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        background: #1e1e1e;
+        color: #d4d4d4;
+        margin: 0;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        box-sizing: border-box;
+      }
+      .header-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .header-buttons {
+        display: flex;
+        gap: 10px;
+      }
+      h2 {
+        margin: 0;
+      }
+      button {
+        background: #0e639c;
+        color: white;
+        border: none;
+        padding: 8px 16px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-weight: bold;
+      }
+      button:hover {
+        background: #1177bb;
+      }
+
+      .btn-clear {
+        background: #8a2b2b;
+      }
+      .btn-clear:hover {
+        background: #a83232;
+      }
+
+      /* Split Screen Container */
+      .split-container {
+        display: flex;
+        flex: 1;
+        gap: 20px;
+        overflow: hidden;
+      }
+      .service-panel {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        background: #252526;
+        border: 1px solid #333;
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .service-header {
+        background: #2d2d2d;
+        padding: 12px;
+        margin: 0;
+        border-bottom: 1px solid #333;
+        text-align: center;
+        font-size: 1.1em;
+        font-weight: bold;
+        color: #fff;
+      }
+
+      /* Table Styles */
+      .table-container {
+        flex: 1;
+        overflow-y: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 10px;
+        border-bottom: 1px solid #333;
+        font-size: 0.9em;
+      }
+      th {
+        background: #2d2d2d;
+        position: sticky;
+        top: 0;
+      }
+      td:first-child {
+        white-space: nowrap;
+        width: 100px;
+        color: #858585;
+      }
+      td:nth-child(2) {
+        width: 60px;
+        font-weight: bold;
+      }
+
+      .sev-1 {
+        color: #569cd6;
+      } /* Info */
+      .sev-2 {
+        color: #d7ba7d;
+      } /* Warn */
+      .sev-3 {
+        color: #f44747;
+      } /* Error */
+
+      /* Highlight for custom Python script logs */
+      .user-log {
+        background: rgba(76, 175, 80, 0.08);
+      }
+      .user-log td:first-child {
+        border-left: 3px solid #4caf50;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header-bar">
+      <h2>Live Application Logs</h2>
+      <div class="header-buttons">
+        <button class="btn-clear" onclick="clearLogs()">Clear Logs</button>
+        <button onclick="fetchLogs()">Refresh Now</button>
+      </div>
+    </div>
+
+    <div class="split-container">
+      <div class="service-panel">
+        <div class="service-header">Form Backend Service</div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Severity</th>
+                <th>Message</th>
+              </tr>
+            </thead>
+            <tbody id="backend-log-table"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="service-panel">
+        <div class="service-header">Email Processing Service</div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Severity</th>
+                <th>Message</th>
+              </tr>
+            </thead>
+            <tbody id="email-log-table"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const severityMap = { 1: "INFO", 2: "WARN", 3: "ERROR" };
+
+      // This variable tracks the exact time the user clicks "Clear Logs"
+      let ignoreLogsBefore = null;
+
+      function clearLogs() {
+        ignoreLogsBefore = new Date();
+        document.getElementById("backend-log-table").innerHTML = "";
+        document.getElementById("email-log-table").innerHTML = "";
+      }
+
+      async function fetchLogs() {
+        try {
+          const res = await fetch("http://localhost:8000/api/logs");
+          const data = await res.json();
+
+          const backendTbody = document.getElementById("backend-log-table");
+          const emailTbody = document.getElementById("email-log-table");
+
+          backendTbody.innerHTML = "";
+          emailTbody.innerHTML = "";
+
+          if (data.error) {
+            backendTbody.innerHTML = `<tr><td colspan="3" style="color:red;">Error: ${data.error}</td></tr>`;
+            emailTbody.innerHTML = `<tr><td colspan="3" style="color:red;">Error: ${data.error}</td></tr>`;
+            return;
+          }
+
+          data.logs.forEach((log) => {
+            const logTime = new Date(log.timestamp);
+
+            // If a clear time is set, skip any logs generated before that time
+            if (ignoreLogsBefore && logTime < ignoreLogsBefore) {
+              return;
+            }
+
+            const tr = document.createElement("tr");
+
+            if (log.is_user_log) {
+              tr.className = "user-log";
+            }
+
+            tr.innerHTML = `
+                        <td>${logTime.toLocaleTimeString()}</td>
+                        <td class="sev-${log.severity}">${severityMap[log.severity] || "UNKNOWN"}</td>
+                        <td>${log.message}</td>
+                    `;
+
+            const serviceName = log.service.toLowerCase();
+            if (serviceName.includes("backend")) {
+              backendTbody.appendChild(tr);
+            } else if (serviceName.includes("email")) {
+              emailTbody.appendChild(tr);
+            } else {
+              backendTbody.appendChild(tr.cloneNode(true));
+              emailTbody.appendChild(tr);
+            }
+          });
+        } catch (err) {
+          document.getElementById("backend-log-table").innerHTML =
+            `<tr><td colspan="3" style="color:red;">Failed to connect to local API. Is uvicorn running?</td></tr>`;
+          document.getElementById("email-log-table").innerHTML =
+            `<tr><td colspan="3" style="color:red;">Failed to connect to local API. Is uvicorn running?</td></tr>`;
+        }
+      }
+
+      fetchLogs();
+      setInterval(fetchLogs, 5000);
+    </script>
+  </body>
+</html>

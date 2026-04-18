@@ -1,0 +1,5 @@
+fastapi
+uvicorn
+azure-identity
+azure-monitor-query
+python-dotenv
