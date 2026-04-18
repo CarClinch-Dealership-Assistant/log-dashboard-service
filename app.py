@@ -10,7 +10,6 @@ app = FastAPI()
 
 load_dotenv()
 
-# Allow VS Code Live Server to communicate with this API
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"], # For local dev only
@@ -26,21 +25,16 @@ def get_logs():
         return {"error": "LOG_WORKSPACE_ID environment variable not set. Please export it."}
 
     try:
-        # Uses your active 'az login' session credentials
         credential = DefaultAzureCredential()
         client = LogsQueryClient(credential)
 
-        # Updated KQL Query
         query = """
         AppTraces
         | where SeverityLevel >= 1
         | extend Category = tostring(Properties["Category"])
-        // 1. Filter out Azure SDK and Durable Functions noise
         | where Category !startswith "azure" and Category !startswith "Azure"
         | where Category !startswith "DurableTask."
-        // 2. Block all framework noise EXCEPT the 'Host.Results' (which logs "Executed")
         | where Category !startswith "Host." or Category == "Host.Results"
-        // 3. Drop the specific messages
         | where Message !startswith "Executing '"
         | where Message !startswith "Response"
         | where Message !startswith "Request"
@@ -48,7 +42,6 @@ def get_logs():
         | where Message !startswith "DefaultAzureCredential"
         | where Message !startswith "ManagedIdentityCredential"
         | where Message !startswith "No environment"
-        // 4. Flag custom script logs (anything that isn't a Host log is your code)
         | extend IsUserLog = iif(Category !startswith "Host.", true, false)
         | project TimeGenerated, AppRoleName, SeverityLevel, Message, IsUserLog
         | order by TimeGenerated desc
@@ -69,7 +62,7 @@ def get_logs():
                     "service": row[1] or "unknown",
                     "severity": row[2],
                     "message": row[3],
-                    "is_user_log": row[4]  # Capture the new boolean flag
+                    "is_user_log": row[4] 
                 })
             return {"logs": logs}
         else:
